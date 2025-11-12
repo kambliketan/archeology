@@ -1,6 +1,7 @@
 """Data utilities for the BritishMuseum-white image classification dataset."""
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -75,7 +76,9 @@ def normalize_label_value(value) -> str:
     return str(value)
 
 
-def _prepare_label_column(dataset: DatasetDict, label_column: str) -> Tuple[DatasetDict, List[str]]:
+def _prepare_label_column(
+    dataset: DatasetDict, label_column: str, top_k_labels: Optional[int] = None
+) -> Tuple[DatasetDict, List[str]]:
     if "train" not in dataset:
         raise ValueError("Dataset must contain a 'train' split.")
     if label_column not in dataset["train"].column_names:
@@ -85,6 +88,20 @@ def _prepare_label_column(dataset: DatasetDict, label_column: str) -> Tuple[Data
         return {label_column: [normalize_label_value(v) for v in batch[label_column]]}
 
     dataset = dataset.map(_normalize, batched=True, desc=f"Normalizing '{label_column}' labels")
+
+    if top_k_labels is not None and top_k_labels <= 0:
+        top_k_labels = None
+
+    if top_k_labels is not None:
+        counts = Counter(dataset["train"][label_column])
+        top_labels = [label for label, _ in counts.most_common(top_k_labels)]
+        label_set = set(top_labels)
+
+        def _keep(example, *, _label_set=label_set):
+            return example[label_column] in _label_set
+
+        dataset = dataset.filter(_keep, desc=f"Filtering to top {len(top_labels)} '{label_column}' labels")
+
     dataset = dataset.class_encode_column(label_column)
     dataset = dataset.rename_column(label_column, "label")
 
@@ -121,12 +138,13 @@ def prepare_dataloaders(
     max_train_samples: Optional[int] = None,
     max_val_samples: Optional[int] = None,
     label_column: str = "Culture",
+    top_k_labels: Optional[int] = None,
 ) -> DatasetArtifacts:
     if not 0 < val_split < 1:
         raise ValueError("val_split must be between 0 and 1.")
 
     dataset = load_dataset(dataset_name, cache_dir=cache_dir)
-    dataset, label_names = _prepare_label_column(dataset, label_column)
+    dataset, label_names = _prepare_label_column(dataset, label_column, top_k_labels=top_k_labels)
     dataset = _ensure_validation_split(dataset, val_split, seed)
 
     if max_train_samples is not None:

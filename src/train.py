@@ -106,6 +106,8 @@ def run_training(args: argparse.Namespace) -> None:
     _set_seed(args.seed)
 
     print(f"Using device: {device}")
+    top_k = args.top_k_labels if args.top_k_labels and args.top_k_labels > 0 else None
+
     artifacts: DatasetArtifacts = prepare_dataloaders(
         dataset_name=args.dataset_name,
         image_size=args.image_size,
@@ -117,6 +119,7 @@ def run_training(args: argparse.Namespace) -> None:
         max_train_samples=args.max_train_samples,
         max_val_samples=args.max_val_samples,
         label_column=args.label_column,
+        top_k_labels=top_k,
     )
 
     num_classes = len(artifacts.label_names)
@@ -193,6 +196,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=str, default="artifacts")
     parser.add_argument("--cache-dir", type=str, default=None, help="Optional datasets cache directory")
     parser.add_argument("--label-column", type=str, default="Culture", help="Column to treat as the target label")
+    parser.add_argument(
+        "--top-k-labels",
+        type=int,
+        default=20,
+        help="Keep only the top-K most frequent labels (set to 0 to use every label)",
+    )
     parser.add_argument("--max-train-samples", type=int, default=None, help="Limit number of training samples for smoke tests")
     parser.add_argument("--max-val-samples", type=int, default=None, help="Limit number of validation samples for smoke tests")
     return parser.parse_args()
